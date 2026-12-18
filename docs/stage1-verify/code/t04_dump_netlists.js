@@ -1,0 +1,12 @@
+const sch = await eda.dmt_Schematic.getAllSchematicsInfo();
+const pages = await eda.dmt_Schematic.getAllSchematicPagesInfo();
+const pcbs = await eda.dmt_Pcb.getAllPcbsInfo();
+const out = { capturedAt: new Date().toISOString(), api: 'lceda-pro 4.1.128', schUuid: sch[0].uuid, pcbUuid: pcbs[0].uuid };
+const tabS = await eda.dmt_EditorControl.openDocument(pages[0].uuid);
+out.schReady = await eda.dmt_EditorControl.waitForDocumentReady(pages[0].uuid, 60000);
+out.schNetlist = await eda.sch_Netlist.getNetlist('JLCEDA');
+const tabP = await eda.dmt_EditorControl.openDocument(pcbs[0].uuid);
+out.pcbReady = await eda.dmt_EditorControl.waitForDocumentReady(pcbs[0].uuid, 60000);
+out.pcbNetlist = await eda.pcb_Net.getNetlist('JLCEDA');
+out.capturedEnd = new Date().toISOString();
+return JSON.stringify(out);
