@@ -203,5 +203,5 @@ summary.finishedAt = new Date().toISOString();
 summary.total = summary.cases.length;
 summary.failed = failed;
 fs.writeFileSync(path.join(OUT, 'summary.json'), JSON.stringify(summary, null, 2), 'utf8');
-console.log(`\n===== 汇总：${summary.total - failed}/${summary.total} 用例通过；summary: tests/out/summary.json =====`);
+console.log(`\n===== 汇总：${summary.total - failed}/${summary.total} 用例通过 =====`);
 process.exit(failed === 0 ? 0 : 1);
