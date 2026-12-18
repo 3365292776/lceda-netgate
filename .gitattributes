@@ -1,0 +1,7 @@
+# 夹具是嘉立创EDA工程格式文件（由 scripts/build-fixtures.mjs 生成的 .eprj3/.esch2/.epcb2 等），禁止 Git 做换行符转换，避免指纹漂移
+fixtures/** -text
+*.eprj3 -text
+*.esch2 -text
+*.epcb2 -text
+*.epan2 -text
+*.ecfg -text

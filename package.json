@@ -1,0 +1,19 @@
+{
+  "name": "lceda-netgate",
+  "version": "0.1.0",
+  "description": "EDA 投板预检门禁 CLI：跨文档网表核对、放行分级与工程指纹（嘉立创EDA专业版 / lceda-pro）",
+  "type": "module",
+  "license": "MIT",
+  "private": true,
+  "bin": {
+    "netgate": "bin/netgate.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "check": "node bin/netgate.mjs check",
+    "test": "node tests/run.mjs",
+    "fixtures": "node scripts/build-fixtures.mjs"
+  }
+}
