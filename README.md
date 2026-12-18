@@ -72,12 +72,13 @@ lceda-netgate/
 │  ├─ fingerprint.mjs           工程解析与 SHA-256 指纹
 │  └─ report.mjs                JSON 报告与 Markdown 渲染
 ├─ scripts/build-fixtures.mjs   自制最小工程 NetgateMini 生成器（4 个变体）
+├─ scripts/show-report.mjs      报告/终端输出脱敏展示辅助（绝对路径替换为占位符，仅用于展示，不改写原报告）
 ├─ fixtures/
 │  ├─ README.md                 夹具说明（各变体改动与预期）
 │  └─ projects/<变体>/NetgateMini/   4 个文件：.eprj3 / .ecfg / .esch2 / .epcb2
 ├─ tests/run.mjs                零依赖验收脚本（T0、T1、T2、T3a、T3b、T4a、T4b、T4c）
 ├─ tests/out/                   本地验收产物（每用例 command/stdout/stderr/report/report.md/meta；已被 git 忽略，复跑生成，不入库）
-├─ docs/                        BETA 降级说明、夹具构造说明、演示视频分镜、stage1-verify（脱敏报告 + 探测脚本）
+├─ docs/                        BETA 降级说明、夹具构造说明、演示视频分镜、录屏命令速查清单、最终提交清单、stage1-verify（脱敏报告 + 探测脚本）
 ├─ ACCEPTANCE.md                验收矩阵与判定标准
 ├─ README.md
 ├─ LICENSE                      MIT（Copyright (c) 2026 3365292776）
@@ -101,7 +102,7 @@ node bin/netgate.mjs --help
 # 对自制最小工程做一次投板预检（默认 BETA=uuid，报告写到 reports/，该目录已被 git 忽略）
 node bin/netgate.mjs check --project fixtures/projects/t1-mini/NetgateMini/NetgateMini.eprj3 --out-dir reports
 
-# 跑完整验收（T0、T1、T2、T3a、T3b、T4a、T4b、T4c，约 80~85 秒）
+# 跑完整验收（T0、T1、T2、T3a、T3b、T4a、T4b、T4c，约 80~100 秒）
 node tests/run.mjs
 ```
 
@@ -140,18 +141,18 @@ singleEnded, bom, beta, errors
 
 ## 8. 真实运行结果（2026-12-18 本机实测）
 
-执行 `node tests/run.mjs`：**8/8 用例通过，61/61 条断言通过**（`tests/out/summary.json`：`total=8, failed=0`；最近一次全量运行 2026-12-18T02:54:25Z ~ 02:55:48Z，约 83 秒）。摘要：
+执行 `node tests/run.mjs`：**8/8 用例通过，61/61 条断言通过**（`tests/out/summary.json`：`total=8, failed=0`；最近一次全量运行 2026-12-18T05:29:42Z ~ 05:31:15Z，约 92 秒）。摘要：
 
 | 用例 | 场景（夹具） | 预期 | 实际退出码 | 判定 | 断言 | 耗时 |
 | --- | --- | --- | --- | --- | --- | --- |
-| T0 | 基线 `t1-mini`（3 器件 / 2 网络 / 6 引脚，两侧一致） | 0 | 0 | PASS | 7/7 | 12.9s |
-| T1 | 完全一致 `t1-mini`（完整字段与指纹校验） | 0 | 0 | PASS | 11/11 | 12.6s |
-| T2 | `t2-netdiff`：PCB 焊盘 C1.1 由 `N1` 改到 `N2` | 2 | 2 | BLOCK | 8/8 | 12.3s |
-| T3a | `t3a-single-warn`：单端网络两侧一致、不在差异中 | 1 | 1 | WARN | 9/9 | 12.5s |
-| T3b | `t3b-single-block`：单端网络同时出现在网表差异中 | 2 | 2 | BLOCK | 9/9 | 12.8s |
+| T0 | 基线 `t1-mini`（3 器件 / 2 网络 / 6 引脚，两侧一致） | 0 | 0 | PASS | 7/7 | 19.8s |
+| T1 | 完全一致 `t1-mini`（完整字段与指纹校验） | 0 | 0 | PASS | 11/11 | 14.0s |
+| T2 | `t2-netdiff`：PCB 焊盘 C1.1 由 `N1` 改到 `N2` | 2 | 2 | BLOCK | 8/8 | 13.6s |
+| T3a | `t3a-single-warn`：单端网络两侧一致、不在差异中 | 1 | 1 | WARN | 9/9 | 12.3s |
+| T3b | `t3b-single-block`：单端网络同时出现在网表差异中 | 2 | 2 | BLOCK | 9/9 | 12.3s |
 | T4a | 无效工程路径 | 3 | 3 | ERROR | 5/5 | 0.1s |
-| T4b | 无激活文档（`--skip-activation`）→ 网表为空 | 3 | 3 | ERROR | 6/6 | 7.3s |
-| T4c | BETA File 入参抛 TypeError → 记录降级 | 0 | 0 | PASS | 6/6 | 12.8s |
+| T4b | 无激活文档（`--skip-activation`）→ 网表为空 | 3 | 3 | ERROR | 6/6 | 7.4s |
+| T4c | BETA File 入参抛 TypeError → 记录降级 | 0 | 0 | PASS | 6/6 | 12.5s |
 
 关键实测数字（均出自 `tests/out/*/report.json` 与原始 stdout；`tests/out/` 是本地复跑产物，不入库）：
 

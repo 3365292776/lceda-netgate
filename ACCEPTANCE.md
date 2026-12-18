@@ -1,7 +1,7 @@
 # lceda-netgate 验收矩阵（ACCEPTANCE）
 
 - 验收时间：2026-12-18（本机 `win32/x64`，Node `v22.23.4`，`lceda-pro 4.1.128.eafc08c8`）
-- 最近一次全量运行：2026-12-18T02:54:25Z ~ 02:55:48Z（约 83 秒）
+- 最近一次全量运行：2026-12-18T05:29:42Z ~ 05:31:15Z（约 92 秒）
 - 验收方式：`node tests/run.mjs`，逐用例以真实子进程运行 `bin/netgate.mjs`，对**进程退出码 + report.json 字段**做断言，原始 stdout/stderr/报告落盘到 `tests/out/<ID>/`（本地生成，已被 `.gitignore` 忽略，不随仓库分发）
 - 验收结果：**8 / 8 用例通过，61 / 61 条断言通过**（`tests/out/summary.json`：`total=8, failed=0`）
 - 验收夹具：全部为自制最小工程 **NetgateMini**（`fixtures/projects/`，由 `scripts/build-fixtures.mjs` 生成；不随仓库分发第三方工程）
@@ -28,14 +28,14 @@
 
 | 用例 | 场景 | 实际命令 | 预期退出码 | 实际退出码 | 判定 | 断言 | 耗时 | 结论 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| T0 | 基线：`t1-mini` 自制最小工程副本（两侧一致） | `node bin/netgate.mjs check --project fixtures/projects/t1-mini/NetgateMini/NetgateMini.eprj3 --out-dir tests/out/T0` | 0 | 0 | PASS | 7/7 | 12.9s | 通过 |
-| T1 | 完全一致：`t1-mini` 自制最小工程（完整字段与指纹校验） | `node bin/netgate.mjs check --project fixtures/projects/t1-mini/NetgateMini/NetgateMini.eprj3 --out-dir tests/out/T1` | 0 | 0 | PASS | 11/11 | 12.6s | 通过 |
-| T2 | 真实网表差异：`t2-netdiff` 副本 PCB 焊盘 C1.1 由 `N1` 改到 `N2` | `node bin/netgate.mjs check --project fixtures/projects/t2-netdiff/NetgateMini/NetgateMini.eprj3 --out-dir tests/out/T2` | 2 | 2 | BLOCK | 8/8 | 12.3s | 通过 |
-| T3a | 单端网络 × 差异交叉：`t3a-single-warn`，仅单端且两侧一致、不在差异中 | `node bin/netgate.mjs check --project fixtures/projects/t3a-single-warn/NetgateMini/NetgateMini.eprj3 --out-dir tests/out/T3a` | 1 | 1 | WARN | 9/9 | 12.5s | 通过 |
-| T3b | 单端网络 × 差异交叉：`t3b-single-block`，单端网络同时出现在网表差异中 | `node bin/netgate.mjs check --project fixtures/projects/t3b-single-block/NetgateMini/NetgateMini.eprj3 --out-dir tests/out/T3b` | 2 | 2 | BLOCK | 9/9 | 12.8s | 通过 |
+| T0 | 基线：`t1-mini` 自制最小工程副本（两侧一致） | `node bin/netgate.mjs check --project fixtures/projects/t1-mini/NetgateMini/NetgateMini.eprj3 --out-dir tests/out/T0` | 0 | 0 | PASS | 7/7 | 19.8s | 通过 |
+| T1 | 完全一致：`t1-mini` 自制最小工程（完整字段与指纹校验） | `node bin/netgate.mjs check --project fixtures/projects/t1-mini/NetgateMini/NetgateMini.eprj3 --out-dir tests/out/T1` | 0 | 0 | PASS | 11/11 | 14.0s | 通过 |
+| T2 | 真实网表差异：`t2-netdiff` 副本 PCB 焊盘 C1.1 由 `N1` 改到 `N2` | `node bin/netgate.mjs check --project fixtures/projects/t2-netdiff/NetgateMini/NetgateMini.eprj3 --out-dir tests/out/T2` | 2 | 2 | BLOCK | 8/8 | 13.6s | 通过 |
+| T3a | 单端网络 × 差异交叉：`t3a-single-warn`，仅单端且两侧一致、不在差异中 | `node bin/netgate.mjs check --project fixtures/projects/t3a-single-warn/NetgateMini/NetgateMini.eprj3 --out-dir tests/out/T3a` | 1 | 1 | WARN | 9/9 | 12.3s | 通过 |
+| T3b | 单端网络 × 差异交叉：`t3b-single-block`，单端网络同时出现在网表差异中 | `node bin/netgate.mjs check --project fixtures/projects/t3b-single-block/NetgateMini/NetgateMini.eprj3 --out-dir tests/out/T3b` | 2 | 2 | BLOCK | 9/9 | 12.3s | 通过 |
 | T4a | 异常：无效工程路径 | `node bin/netgate.mjs check --project fixtures/projects/does-not-exist/Nope.eprj3 --out-dir tests/out/T4a` | 3 | 3 | ERROR | 5/5 | 0.1s | 通过 |
-| T4b | 异常：无激活文档（诊断开关 `--skip-activation`） | `node bin/netgate.mjs check --project fixtures/projects/t1-mini/NetgateMini/NetgateMini.eprj3 --out-dir tests/out/T4b --skip-activation` | 3 | 3 | ERROR | 6/6 | 7.3s | 通过 |
-| T4c | 降级：BETA `netlistComparison` File 入参抛 `TypeError` | `node bin/netgate.mjs check --project fixtures/projects/t1-mini/NetgateMini/NetgateMini.eprj3 --out-dir tests/out/T4c --beta-mode file` | 0 | 0 | PASS | 6/6 | 12.8s | 通过 |
+| T4b | 异常：无激活文档（诊断开关 `--skip-activation`） | `node bin/netgate.mjs check --project fixtures/projects/t1-mini/NetgateMini/NetgateMini.eprj3 --out-dir tests/out/T4b --skip-activation` | 3 | 3 | ERROR | 6/6 | 7.4s | 通过 |
+| T4c | 降级：BETA `netlistComparison` File 入参抛 `TypeError` | `node bin/netgate.mjs check --project fixtures/projects/t1-mini/NetgateMini/NetgateMini.eprj3 --out-dir tests/out/T4c --beta-mode file` | 0 | 0 | PASS | 6/6 | 12.5s | 通过 |
 
 合计：8 用例 / 61 条断言通过（7+11+8+9+9+5+6+6 = 61）。
 
@@ -109,7 +109,7 @@
 
 ```bash
 cd lceda-netgate
-node tests/run.mjs            # 全部用例（约 80~85 秒）
+node tests/run.mjs            # 全部用例（约 80~100 秒）
 node tests/run.mjs T3a T3b    # 只跑指定用例
 ```
 
