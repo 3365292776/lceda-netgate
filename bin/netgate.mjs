@@ -18,6 +18,7 @@ const USAGE = `lceda-netgate ${TOOL.version} — EDA 投板预检门禁 CLI
   --timeout-ms <n>        lceda-pro 单次调用超时（默认 180000）
   --cli <path>            lceda-pro 可执行文件路径（默认取 PATH 中的 lceda-pro，或环境变量 LCEDA_PRO_BIN）
   --keep-session          不关闭会话（调试用）
+  --progress              在 stderr 输出各阶段进度与耗时（不影响 stdout 判定摘要与报告内容）
   -h, --help              显示帮助
   -v, --version           显示版本
 
@@ -34,7 +35,7 @@ function parseCli(argv) {
   const args = argv.slice();
   let command = 'check';
   if (args.length && !args[0].startsWith('-')) command = args.shift();
-  const opts = { betaMode: 'uuid', skipActivation: false, keepSession: false, timeoutMs: 180000, project: null, outDir: 'reports', cli: null };
+  const opts = { betaMode: 'uuid', skipActivation: false, keepSession: false, progress: false, timeoutMs: 180000, project: null, outDir: 'reports', cli: null };
   const takesValue = new Set(['--project', '--out-dir', '--beta-mode', '--timeout-ms', '--cli']);
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
@@ -42,6 +43,7 @@ function parseCli(argv) {
     if (a === '-v' || a === '--version') return { command: 'version', opts };
     if (a === '--skip-activation') { opts.skipActivation = true; continue; }
     if (a === '--keep-session') { opts.keepSession = true; continue; }
+    if (a === '--progress') { opts.progress = true; continue; }
     if (takesValue.has(a)) {
       const v = args[++i];
       if (v === undefined) return { command: 'bad-args', error: `选项 ${a} 缺少参数值` };
@@ -81,14 +83,33 @@ if (!opts.project) {
   process.exit(3);
 }
 
-const res = runCheck(opts);
+if (opts.progress) {
+  opts.onProgress = (stage, detail) => process.stderr.write(`[netgate] 进度 ${stage}：${detail}\n`);
+}
+
+const res = await runCheck(opts);
 const r = res.report;
 
 function p(s) { process.stdout.write(s + '\n'); }
 
+function fmtSec(v) {
+  return typeof v === 'number' && Number.isFinite(v) ? (v / 1000).toFixed(1) + 's' : '—';
+}
+
+function printTiming() {
+  const inv = r.environment && r.environment.invocation;
+  if (!inv) return;
+  const total = typeof inv.totalMs === 'number' ? inv.totalMs : null;
+  const open = typeof inv.openMs === 'number' ? inv.openMs : null;
+  const probe = typeof inv.probeMs === 'number' ? inv.probeMs : null;
+  const other = total !== null && open !== null && probe !== null ? Math.max(0, total - open - probe) : null;
+  p(`[netgate] 耗时：总 ${fmtSec(total)}（open ${fmtSec(open)} / probe ${fmtSec(probe)} / 其他 ${fmtSec(other)}）`);
+}
+
 if (r.status === 'ERROR') {
   p(`[netgate] 判定 ERROR（退出码 ${res.exitCode}）— ${STATUS_LABEL.ERROR}`);
   for (const e of r.errors) p(`[netgate] 错误：stage=${e.stage} code=${e.code} message=${e.message}`);
+  printTiming();
   p(`[netgate] 报告：${path.resolve(res.jsonPath)}`);
   p(`[netgate]       ${path.resolve(res.mdPath)}`);
 } else {
@@ -101,6 +122,7 @@ if (r.status === 'ERROR') {
   for (const f of r.findings.filter((x) => x.severity !== 'INFO')) {
     p(`[netgate] ${f.severity} ${f.ruleId}：${f.message}`);
   }
+  printTiming();
   p(`[netgate] 报告：${path.resolve(res.jsonPath)}`);
   p(`[netgate]       ${path.resolve(res.mdPath)}`);
 }
