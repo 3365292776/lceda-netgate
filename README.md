@@ -63,8 +63,8 @@
 lceda-netgate/
 ├─ bin/netgate.mjs              CLI 入口（参数解析、摘要输出、退出码）
 ├─ lib/
-│  ├─ check.mjs                 编排：指纹 → 打开会话 → 探测 → 权威对比 → 规则 → BOM/BETA → 报告
-│  ├─ lceda.mjs                 调用 lceda-pro（open / invoke / doctor / session close）
+│  ├─ check.mjs                 编排：指纹 → 打开会话 → 探测与元数据并行 → 权威对比 → 规则 → BOM/BETA → 报告
+│  ├─ lceda.mjs                 调用 lceda-pro（同步/异步 open / invoke / doctor / session close，支持并行与异步关闭）
 │  ├─ invoke/probe.js           在编辑器内执行的探测脚本（激活文档、取网表 / BOM / BETA）
 │  ├─ netlist.mjs               网表解析（规范化）与逐引脚对比
 │  ├─ bom.mjs                   BOM CSV 解析（TAB/逗号、Designator 拆分）与可选一致性提示
@@ -102,7 +102,7 @@ node bin/netgate.mjs --help
 # 对自制最小工程做一次投板预检（默认 BETA=uuid，报告写到 reports/，该目录已被 git 忽略）
 node bin/netgate.mjs check --project fixtures/projects/t1-mini/NetgateMini/NetgateMini.eprj3 --out-dir reports
 
-# 跑完整验收（T0、T1、T2、T3a、T3b、T4a、T4b、T4c，约 80~100 秒）
+# 跑完整验收（T0、T1、T2、T3a、T3b、T4a、T4b、T4c，约 75~100 秒）
 node tests/run.mjs
 ```
 
@@ -116,6 +116,7 @@ node tests/run.mjs
 | `--timeout-ms <n>` | `lceda-pro` 单次调用超时（默认 180000） |
 | `--cli <path>` | 指定 `lceda-pro` 可执行文件 |
 | `--keep-session` | 调试用：不关闭编辑会话 |
+| `--progress` | 在 stderr 输出各阶段进度（project / open / probe / close / error）与耗时；不影响 stdout 判定摘要与报告内容 |
 
 ## 7. 报告内容
 
@@ -130,7 +131,8 @@ singleEnded, bom, beta, errors
 要点：
 
 - **工程与指纹**：API 工程 UUID、工程名、`.eprj3` 的 `created_at/updated_at`、逐文件 SHA-256 / mtime / size、聚合 SHA-256，以及**运行前后指纹是否变化**（`unchangedAfterRun`，证明预检未改动工程）。
-- **环境与 API**：平台 / Node 版本、CLI 版本、`bridgeVersion`、会话 ID、open / invoke 耗时、探测脚本版本与起止时间、网表 JSON 版本与来源（`getNetlist` 或导出文件回退）、激活步骤结果。
+- **环境与 API**：平台 / Node 版本、CLI 版本、`bridgeVersion`、会话 ID、open / invoke 耗时、探测脚本版本与起止时间、`readyState` / `metadataAttempts`、网表 JSON 版本与来源（`getNetlist` 或导出文件回退）、激活步骤结果；`activation.steps` 每条步骤都带真实耗时（`metadata`、`openSchematicPage`、`netlist-*-primary`、`bom-*`、`openPcb`、`beta-*` 等）。
+- **进度与耗时（体验）**：stdout 判定摘要后固定输出 `耗时：总 …（open … / probe … / 其他 …）`；`--progress` 可把阶段进度实时写到 stderr；`metadata` 轮询带 `attempts` 说明，便于定位慢在编辑器启动、打开 PCB 还是网表/BOM/BETA。
 - **正向统计**：原理图与 PCB 各自的器件数、引脚数、有/无网络引脚数、网络数、单端网络数；已核对器件 / 网络 / 引脚数；差异数与分类计数；误报数（恒为 0，定义见报告）。
 - **规则与发现**：每条规则的命中状态与明细，`findings` 给出 BLOCK/WARN/INFO 的可读说明与证据。
 - **差异明细 `diffs`**：`kind: "net"` 的对象级差异（`object`、`onlyIn`、`net1`、`net2`、`onlyInSchematic`、`onlyInPcb`、`detail`，如"网络 N1 引脚成员不一致（仅原理图: C1.1）"）；器件缺失（`kind: "component"`）与引脚差异（`kind: "pin"`）也已实现，T 系列夹具未触发这两类。
@@ -139,24 +141,25 @@ singleEnded, bom, beta, errors
 - **BETA 二次信号**：模式、调用时间、耗时、条数、`typeCounts`、`net1/net2` 非空计数、样例、异常、`degraded` 与降级原因、`verdictInfluence: "none"`。
 - **错误 `errors`**：`{stage, code, message, detail}`；异常时 `stats` 为 `null`、`rules` 为空，方便 CI 区分"没查"与"查了通过"。
 
-## 8. 真实运行结果（2026-12-18 本机实测）
+## 8. 真实运行结果（2026-12-21 本机实测，含并行耗时优化）
 
-执行 `node tests/run.mjs`：**8/8 用例通过，61/61 条断言通过**（`tests/out/summary.json`：`total=8, failed=0`；最近一次全量运行 2026-12-18T05:29:42Z ~ 05:31:15Z，约 92 秒）。摘要：
+执行 `node tests/run.mjs`：**8/8 用例通过，61/61 条断言通过**（`tests/out/summary.json`：`total=8, failed=0`；最近一次全量运行 2026-12-21T04:30:25Z ~ 04:31:46Z，约 81 秒）。摘要：
 
 | 用例 | 场景（夹具） | 预期 | 实际退出码 | 判定 | 断言 | 耗时 |
 | --- | --- | --- | --- | --- | --- | --- |
-| T0 | 基线 `t1-mini`（3 器件 / 2 网络 / 6 引脚，两侧一致） | 0 | 0 | PASS | 7/7 | 19.8s |
-| T1 | 完全一致 `t1-mini`（完整字段与指纹校验） | 0 | 0 | PASS | 11/11 | 14.0s |
-| T2 | `t2-netdiff`：PCB 焊盘 C1.1 由 `N1` 改到 `N2` | 2 | 2 | BLOCK | 8/8 | 13.6s |
-| T3a | `t3a-single-warn`：单端网络两侧一致、不在差异中 | 1 | 1 | WARN | 9/9 | 12.3s |
-| T3b | `t3b-single-block`：单端网络同时出现在网表差异中 | 2 | 2 | BLOCK | 9/9 | 12.3s |
+| T0 | 基线 `t1-mini`（3 器件 / 2 网络 / 6 引脚，两侧一致） | 0 | 0 | PASS | 7/7 | 12.9s |
+| T1 | 完全一致 `t1-mini`（完整字段与指纹校验） | 0 | 0 | PASS | 11/11 | 12.7s |
+| T2 | `t2-netdiff`：PCB 焊盘 C1.1 由 `N1` 改到 `N2` | 2 | 2 | BLOCK | 8/8 | 11.7s |
+| T3a | `t3a-single-warn`：单端网络两侧一致、不在差异中 | 1 | 1 | WARN | 9/9 | 12.2s |
+| T3b | `t3b-single-block`：单端网络同时出现在网表差异中 | 2 | 2 | BLOCK | 9/9 | 11.4s |
 | T4a | 无效工程路径 | 3 | 3 | ERROR | 5/5 | 0.1s |
-| T4b | 无激活文档（`--skip-activation`）→ 网表为空 | 3 | 3 | ERROR | 6/6 | 7.4s |
-| T4c | BETA File 入参抛 TypeError → 记录降级 | 0 | 0 | PASS | 6/6 | 12.5s |
+| T4b | 无激活文档（`--skip-activation`）→ 网表为空 | 3 | 3 | ERROR | 6/6 | 8.3s |
+| T4c | BETA File 入参抛 TypeError → 记录降级 | 0 | 0 | PASS | 6/6 | 11.7s |
 
 关键实测数字（均出自 `tests/out/*/report.json` 与原始 stdout；`tests/out/` 是本地复跑产物，不入库）：
 
 - **T0 / T1**：两侧各 3 器件 / 6 引脚 / 2 网络（N1：R1.1+R2.1+C1.1；N2：R1.2+R2.2+C1.2），无网络引脚 0、单端 0；差异 0；误报 0；已核对 3 器件 / 2 网络 / 6 引脚。T1 指纹：4 文件、53714 字节，聚合 SHA-256 `9b269708…`，运行前后未变（`unchangedAfterRun=true`）；`bridgeVersion = cliVersion = 4.1.128.eafc08c8`，探测脚本 `1.0.0`；BOM 两侧均可读、TAB 分隔、2 行物料 / 3 个位号、封装/注释一致。
+- **耗时分解（T1，该次运行）**：总 12.6s = open 1.3s + probe 10.5s + 其他 0.8s；探测脚本步骤合计约 8.2s，其中 `metadata` 3.2s（轮询 12 次）、`openSchematicPage` 0.6s、`bom-schematic` 0.2s、`openPcb` 3.4s、`netlist-pcb-primary` 0.4s、`bom-pcb` <0.1s、`beta-uuid` 0.4s、`netlist-schematic-primary` <0.1s。优化前 `doctor` / `--help` / `invoke` / `session close` 串行启动子进程，其他开销约 2.2s；现在 `doctor`、`--help` 与 `invoke` 并行、关闭会话与结果解析并行，降到约 0.8s，全量验收约 81s（优化前同机约 83~92s）。
 - **T1 BETA**：uuid 模式调用成功，返回 **2 条**（`N1`、`N2`，`net1` 非空 2 条、`net2` 非空 **0 条**）→ `degraded=true`、`verdictInfluence="none"`，命中 `R-BETA-DEGRADED`（INFO）；无 BLOCK/WARN 发现。
 - **T2**：差异 2 项，均为网络差异——`N1` 原理图 `[C1.1, R1.1, R2.1]` / PCB `[R1.1, R2.1]`（仅原理图多出 `C1.1`）；`N2` 原理图 `[C1.2, R1.2, R2.2]` / PCB `[C1.1, C1.2, R1.2, R2.2]`（仅 PCB 多出 `C1.1`）；`R-NET-DIFF` 命中（BLOCK）；单端 0；`R-SINGLE-IN-DIFF` 未命中。BETA 照实记录 2 条（`net2` 全空），`degraded=false`（权威对比本身非 0，不判"疑似假差异"）。
 - **T3a**：差异 0；两侧各 4 网络、各 2 个单端网络——`N3` 两侧均 `C1.1`、`N4` 两侧均 `C1.2`；`inDiff` 空、`notInDiff=[N3, N4]`；`R-SINGLE-ONLY` 命中 2（WARN）。BETA 返回 4 条、`net2` 全空 → `degraded=true`。
@@ -195,7 +198,8 @@ singleEnded, bom, beta, errors
 - BOM 只做补充统计与可选封装/注释提示，**不参与主判定**（BOM 格式差异不阻断放行）。
 - BETA `netlistComparison` 仅作二次信号记录，**永不参与判定**；其 File 模式在当前版本不可用（已降级记录）。
 - 单端网络按"非空 net 分组后引脚数 == 1"定义，是启发式提示（WARN），不区分有意悬空（如测试点、NC 脚）与误连；需要人工确认。
-- 每次运行会启动一次 headless 会话并激活原理图 / PCB，实测单次约 11–13 秒（路径错误等前置失败约 0.1 秒；`--skip-activation` 约 7 秒）；非增量、非并发设计。
+- 每次运行会启动一次 headless 会话并激活原理图 / PCB，实测单次约 11–13 秒（路径错误等前置失败约 0.1 秒；`--skip-activation` 约 7 秒；机器冷启动时可能明显更长）；非增量、非并发设计。慢时可加 `--progress` 定位耗时阶段（stdout 固定有耗时摘要行，`report.md` 第 2 节列出各步骤真实毫秒数）。
+- 子进程并行只发生在互不依赖的元数据调用（`doctor`、`--help`）与探测之间，以及探测完成后的会话关闭与结果解析之间；网表 / BOM / BETA 仍按编辑器当前文档串行读取，不改变权威数据来源与判定逻辑。
 - 首次冷启动偶发超时：清理后首次运行时曾出现 1 次 120 秒 `REQUEST_TIMEOUT`（stage=probe-invoke，退出码 3），随后同参数重跑与全量验收均稳定在 11–13 秒，根因未完全定位（疑为编辑器首次冷启动）；遇到时可重跑或调大 `--timeout-ms`。
 - 只针对嘉立创EDA专业版 `.eprj3` 文件夹工程与 `lceda-pro 4.1.128` 实测；其他版本 / 标准版 `.eprj` 未验证。
 - 异常降级：主链路 API 失败时**明确报错退出 3**，当前未实现"自动导出网表文件再解析"的自动回退（探测脚本已内置 `getNetlistFile` 回退读取，但导出文件解析的独立离线模式未做）。
